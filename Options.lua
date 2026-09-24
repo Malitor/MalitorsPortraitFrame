@@ -5,6 +5,7 @@ local tblHelpers = tblNamespace.Helpers
 local tblCore = tblNamespace.Core
 local tblOptions = tblNamespace.Options
 local tblState = tblNamespace.State
+local tblControls = tblNamespace.tblControls
 
 local objAceDBOptions = LibStub("AceDBOptions-3.0")
 local objAceConfig = LibStub("AceConfig-3.0")
@@ -300,29 +301,24 @@ function tblOptions.RefreshAllOptionsControls()
 		tblControls.RefreshBorderDropdown()
 	end
 
-	if tblControls.frmBorderWidthSlider then
-		tblControls.frmBorderWidthSlider:SetValue(tblHelpers.GetBorderWidth())
-		if tblControls.frmBorderWidthSlider._numericBoxRefresh then
-			tblControls.frmBorderWidthSlider._numericBoxRefresh()
-		end
+	if tblControls.tblBorderWidthControl then
+		tblControls.tblBorderWidthControl:SetValue(tblHelpers.GetBorderWidth())
+		-- Added: Preserve the old slider's backdrop redraw after a value refresh.
+		-- The shared slider intentionally does not invoke consumer callbacks for
+		-- programmatic values, so Portrait Frame owns this visual refresh.
+		tblCore.ApplyBackdrop()
 	end
 
 	if tblControls.UpdateBorderColorSwatch then
 		tblControls.UpdateBorderColorSwatch()
 	end
 
-	if tblControls.frmModelZoomSlider then
-		tblControls.frmModelZoomSlider:SetValue(tblHelpers.GetModelZoom())
-		if tblControls.frmModelZoomSlider._numericBoxRefresh then
-			tblControls.frmModelZoomSlider._numericBoxRefresh()
-		end
+	if tblControls.tblModelZoomControl then
+		tblControls.tblModelZoomControl:SetValue(tblHelpers.GetModelZoom())
 	end
 
-	if tblControls.frmCamDistanceSlider then
-		tblControls.frmCamDistanceSlider:SetValue(tblHelpers.GetCamDistance())
-		if tblControls.frmCamDistanceSlider._numericBoxRefresh then
-			tblControls.frmCamDistanceSlider._numericBoxRefresh()
-		end
+	if tblControls.tblCamDistanceControl then
+		tblControls.tblCamDistanceControl:SetValue(tblHelpers.GetCamDistance())
 	end
 end
 
@@ -516,79 +512,56 @@ function tblOptions.CreateOptionsPanel()
 		end)
 	end)
 
-	frmBorderColorSwatch:SetScript("OnEnter", function(_frmSelf)
-		GameTooltip:SetOwner(_frmSelf, "ANCHOR_RIGHT")
-		GameTooltip:AddLine("Border Color", 1, 1, 1)
-		GameTooltip:AddLine("Click to choose color (with alpha).", 0.8, 0.8, 0.8)
-		GameTooltip:Show()
-	end)
 
-	frmBorderColorSwatch:SetScript("OnLeave", function()
-		GameTooltip:Hide()
-	end)
-
-	local frmBorderWidthSlider = CreateFrame("Slider", "MalitorsPortraitFrameBorderWidthSlider", frmContent, "OptionsSliderTemplate")
-	frmBorderWidthSlider:SetPoint("TOPLEFT", frmBorderDropDown, "BOTTOMLEFT", 50, -26)
-	frmBorderWidthSlider:SetWidth(160)
-	frmBorderWidthSlider:SetMinMaxValues(tblConstants.intBorderMin, tblConstants.intBorderMax)
-	frmBorderWidthSlider:SetValueStep(1)
-	frmBorderWidthSlider:SetObeyStepOnDrag(true)
-	_G[frmBorderWidthSlider:GetName() .. "Low"]:SetText(tostring(tblConstants.intBorderMin))
-	_G[frmBorderWidthSlider:GetName() .. "High"]:SetText(tostring(tblConstants.intBorderMax))
-	_G[frmBorderWidthSlider:GetName() .. "Text"]:SetText("Border Width")
-
-	local frmBorderWidthMinus = CreateFrame("Button", nil, frmContent, "UIPanelButtonTemplate")
-	frmBorderWidthMinus:SetSize(22, 22)
-	frmBorderWidthMinus:SetText("-")
-	frmBorderWidthMinus:SetPoint("RIGHT", frmBorderWidthSlider, "LEFT", -6, 0)
-
-	local frmBorderWidthPlus = CreateFrame("Button", nil, frmContent, "UIPanelButtonTemplate")
-	frmBorderWidthPlus:SetSize(22, 22)
-	frmBorderWidthPlus:SetText("+")
-	frmBorderWidthPlus:SetPoint("LEFT", frmBorderWidthSlider, "RIGHT", 6, 0)
-
-	frmBorderWidthMinus:SetScript("OnClick", function()
-		frmBorderWidthSlider:SetValue(tblHelpers.Clamp((frmBorderWidthSlider:GetValue() or tblConstants.intBorderMin) - 1, tblConstants.intBorderMin, tblConstants.intBorderMax))
-	end)
-
-	frmBorderWidthPlus:SetScript("OnClick", function()
-		frmBorderWidthSlider:SetValue(tblHelpers.Clamp((frmBorderWidthSlider:GetValue() or tblConstants.intBorderMin) + 1, tblConstants.intBorderMin, tblConstants.intBorderMax))
-	end)
-
-	frmBorderWidthSlider:SetScript("OnValueChanged", function(_frmSelf, _valValue)
-		if _frmSelf._suppressOnValueChanged then return end
-
-		local intBorderWidthValue = tblHelpers.SliderChangedGuard(_frmSelf, _valValue, 1, 0)
-		if intBorderWidthValue == nil then return end
-
-		intBorderWidthValue = tblHelpers.Clamp(tblHelpers.Round(intBorderWidthValue), tblConstants.intBorderMin, tblConstants.intBorderMax)
-		tblHelpers.GetDB().borderWidth = intBorderWidthValue
-		tblCore.ApplyBackdrop()
-
-		if _frmSelf._numericBox then
-			if _frmSelf._numericBox.SetNumber then
-				_frmSelf._numericBox:SetNumber(intBorderWidthValue)
-			else
-				_frmSelf._numericBox:SetText(_frmSelf._numericBoxFormat(intBorderWidthValue))
-			end
-		end
-	end)
-
-	tblOptions.AttachNumericBoxToSlider(frmBorderWidthSlider, {
-		anchorFrame = frmBorderWidthPlus,
-		width = 30,
-		decimals = 0,
-		min = tblConstants.intBorderMin,
-		max = tblConstants.intBorderMax,
-		step = 1,
-		get = function()
-			return tblHelpers.GetBorderWidth()
+	-- Replaced: manual OnEnter/OnLeave tooltip scripts with the vendored
+	-- Greymaulkin Suite helper. Text and anchor remain unchanged.
+	tblControls.AttachTooltip(frmBorderColorSwatch, {
+		strAnchor = "ANCHOR_RIGHT",
+		fnBuild = function(_objTooltip)
+			_objTooltip:SetText("Border Color", 1, 1, 1)
+			_objTooltip:AddLine("Click to choose color (with alpha).", 0.8, 0.8, 0.8)
 		end,
-		set = function(_valValue)
-			tblHelpers.GetDB().borderWidth = tblHelpers.Clamp(tblHelpers.Round(_valValue), tblConstants.intBorderMin, tblConstants.intBorderMax)
+	})
+
+	-- Replaced: the Border Width slider, side step buttons, and numeric input
+	-- are now one vendored Suite control. Portrait Frame retains its data and
+	-- backdrop callback, plus the established side-button layout.
+	local tblBorderWidthControl = tblControls.CreateNumericSlider(frmContent, {
+		fltMinimum = tblConstants.intBorderMin,
+		fltMaximum = tblConstants.intBorderMax,
+		fltStep = 1,
+		fltInitialValue = tblHelpers.GetBorderWidth(),
+		intWidth = 160,
+		intEditBoxWidth = 30,
+		strStepButtonLayout = "sides",
+		intStepButtonSize = 22,
+		intStepButtonSpacing = 6,
+		strLabel = "Border Width",
+		strMinimumText = tostring(tblConstants.intBorderMin),
+		strMaximumText = tostring(tblConstants.intBorderMax),
+		fnOnValueChanged = function(_fltValue)
+			local intBorderWidthValue = tblHelpers.Clamp(tblHelpers.Round(_fltValue), tblConstants.intBorderMin, tblConstants.intBorderMax)
+			tblHelpers.GetDB().borderWidth = intBorderWidthValue
 			tblCore.ApplyBackdrop()
 		end,
 	})
+
+	local frmBorderWidthSlider = tblBorderWidthControl.slider
+	frmBorderWidthSlider:SetPoint("TOPLEFT", frmBorderDropDown, "BOTTOMLEFT", 50, -26)
+
+	-- Added: OptionsSliderTemplate supplies default Low/High text. Border Width
+	-- uses side buttons and a numeric input, so those template labels are not used.
+	if frmBorderWidthSlider.Low then
+		frmBorderWidthSlider.Low:Hide()
+	end
+	if frmBorderWidthSlider.High then
+		frmBorderWidthSlider.High:Hide()
+	end
+
+	-- Restored: retain the accepted numeric-box position after the side-mounted
+	-- plus button rather than the Suite default immediately after the slider.
+	tblBorderWidthControl.editBox:ClearAllPoints()
+	tblBorderWidthControl.editBox:SetPoint("LEFT", tblBorderWidthControl.plusButton, "RIGHT", 16, 0)
 
 	local frmBorderGroupBox = CreateGroupBox(
 		frmContent,
@@ -598,87 +571,57 @@ function tblOptions.CreateOptionsPanel()
 		0, 16, 226, 26
 	)
 
-	local frmModelZoomSlider = CreateFrame("Slider", "MalitorsPortraitFrameModelZoomSlider", frmContent, "OptionsSliderTemplate")
+	-- Replaced: Model Zoom retains its Portrait-owned model-apply callback,
+	-- 0.1 drag increment, and two-decimal numeric input through the Suite control.
+	local tblModelZoomControl = tblControls.CreateNumericSlider(frmContent, {
+		fltMinimum = tblConstants.fltZoomMin,
+		fltMaximum = tblConstants.fltZoomMax,
+		fltStep = 0.1,
+		fltInitialValue = tblHelpers.GetModelZoom(),
+		intWidth = 150,
+		intEditBoxWidth = 36,
+		strStepButtonLayout = "none",
+		strLabel = "Model Zoom",
+		strMinimumText = string.format("%.2f", tblConstants.fltZoomMin),
+		strMaximumText = string.format("%.2f", tblConstants.fltZoomMax),
+		fnOnValueChanged = function(_fltValue)
+			local fltModelZoomValue = tblHelpers.Clamp(tonumber(_fltValue) or tblConstants.tblDefaults.profile.modelZoom, tblConstants.fltZoomMin, tblConstants.fltZoomMax)
+			tblHelpers.GetDB().modelZoom = fltModelZoomValue
+			tblCore.RequestApplyModelView()
+		end,
+	})
+	local frmModelZoomSlider = tblModelZoomControl.slider
 	frmModelZoomSlider:SetPoint("TOPLEFT", frmBorderGroupBox, "BOTTOMLEFT", 22, -56)
-	frmModelZoomSlider:SetWidth(150)
-	frmModelZoomSlider:SetMinMaxValues(tblConstants.fltZoomMin, tblConstants.fltZoomMax)
-	frmModelZoomSlider:SetValueStep(0.1)
-	frmModelZoomSlider:SetObeyStepOnDrag(true)
-	_G[frmModelZoomSlider:GetName() .. "Low"]:SetText(string.format("%.2f", tblConstants.fltZoomMin))
-	_G[frmModelZoomSlider:GetName() .. "High"]:SetText(string.format("%.2f", tblConstants.fltZoomMax))
-	_G[frmModelZoomSlider:GetName() .. "Text"]:SetText("Model Zoom")
+	if frmModelZoomSlider.Low then frmModelZoomSlider.Low:Hide() end
+	if frmModelZoomSlider.High then frmModelZoomSlider.High:Hide() end
+	tblModelZoomControl.editBox:ClearAllPoints()
+	tblModelZoomControl.editBox:SetPoint("LEFT", frmModelZoomSlider, "RIGHT", 16, 0)
 
-	frmModelZoomSlider:SetScript("OnValueChanged", function(_frmSelf, _valValue)
-		if _frmSelf._suppressOnValueChanged then return end
-
-		local fltModelZoomValue = tblHelpers.SliderChangedGuard(_frmSelf, _valValue, 0.1, 2)
-		if fltModelZoomValue == nil then return end
-
-		fltModelZoomValue = tblHelpers.Clamp(tonumber(fltModelZoomValue) or tblConstants.tblDefaults.profile.modelZoom, tblConstants.fltZoomMin, tblConstants.fltZoomMax)
-		tblHelpers.GetDB().modelZoom = fltModelZoomValue
-		tblCore.RequestApplyModelView()
-
-		if _frmSelf._numericBox then
-			_frmSelf._numericBox:SetText(_frmSelf._numericBoxFormat(fltModelZoomValue))
-			_frmSelf._numericBox:HighlightText(0, 0)
-		end
-	end)
-
-	tblOptions.AttachNumericBoxToSlider(frmModelZoomSlider, {
-		width = 36,
-		decimals = 2,
-		min = tblConstants.fltZoomMin,
-		max = tblConstants.fltZoomMax,
-		step = 0.01,
-		get = function()
-			return tblHelpers.GetModelZoom()
-		end,
-		set = function(_valValue)
-			tblHelpers.GetDB().modelZoom = tblHelpers.Clamp(tonumber(_valValue) or tblConstants.tblDefaults.profile.modelZoom, tblConstants.fltZoomMin, tblConstants.fltZoomMax)
+	-- Replaced: Camera Distance retains its Portrait-owned model-apply callback,
+	-- 0.1 drag increment, and two-decimal numeric input through the Suite control.
+	local tblCamDistanceControl = tblControls.CreateNumericSlider(frmContent, {
+		fltMinimum = tblConstants.fltCamMin,
+		fltMaximum = tblConstants.fltCamMax,
+		fltStep = 0.1,
+		fltInitialValue = tblHelpers.GetCamDistance(),
+		intWidth = 150,
+		intEditBoxWidth = 36,
+		strStepButtonLayout = "none",
+		strLabel = "Camera Distance",
+		strMinimumText = string.format("%.2f", tblConstants.fltCamMin),
+		strMaximumText = string.format("%.2f", tblConstants.fltCamMax),
+		fnOnValueChanged = function(_fltValue)
+			local fltCamDistanceValue = tblHelpers.Clamp(tonumber(_fltValue) or tblConstants.tblDefaults.profile.camDistance, tblConstants.fltCamMin, tblConstants.fltCamMax)
+			tblHelpers.GetDB().camDistance = fltCamDistanceValue
 			tblCore.RequestApplyModelView()
 		end,
 	})
-
-	local frmCamDistanceSlider = CreateFrame("Slider", "MalitorsPortraitFrameCamDistanceSlider", frmContent, "OptionsSliderTemplate")
+	local frmCamDistanceSlider = tblCamDistanceControl.slider
 	frmCamDistanceSlider:SetPoint("TOPLEFT", frmModelZoomSlider, "TOPRIGHT", 80, 0)
-	frmCamDistanceSlider:SetWidth(150)
-	frmCamDistanceSlider:SetMinMaxValues(tblConstants.fltCamMin, tblConstants.fltCamMax)
-	frmCamDistanceSlider:SetValueStep(0.1)
-	frmCamDistanceSlider:SetObeyStepOnDrag(true)
-	_G[frmCamDistanceSlider:GetName() .. "Low"]:SetText(string.format("%.2f", tblConstants.fltCamMin))
-	_G[frmCamDistanceSlider:GetName() .. "High"]:SetText(string.format("%.2f", tblConstants.fltCamMax))
-	_G[frmCamDistanceSlider:GetName() .. "Text"]:SetText("Camera Distance")
-
-	frmCamDistanceSlider:SetScript("OnValueChanged", function(_frmSelf, _valValue)
-		if _frmSelf._suppressOnValueChanged then return end
-
-		local fltCamDistanceValue = tblHelpers.SliderChangedGuard(_frmSelf, _valValue, 0.1, 2)
-		if fltCamDistanceValue == nil then return end
-
-		fltCamDistanceValue = tblHelpers.Clamp(tonumber(fltCamDistanceValue) or tblConstants.tblDefaults.profile.camDistance, tblConstants.fltCamMin, tblConstants.fltCamMax)
-		tblHelpers.GetDB().camDistance = fltCamDistanceValue
-		tblCore.RequestApplyModelView()
-
-		if _frmSelf._numericBox then
-			_frmSelf._numericBox:SetText(_frmSelf._numericBoxFormat(fltCamDistanceValue))
-			_frmSelf._numericBox:HighlightText(0, 0)
-		end
-	end)
-
-	tblOptions.AttachNumericBoxToSlider(frmCamDistanceSlider, {
-		width = 36,
-		decimals = 2,
-		min = tblConstants.fltCamMin,
-		max = tblConstants.fltCamMax,
-		step = 0.01,
-		get = function()
-			return tblHelpers.GetCamDistance()
-		end,
-		set = function(_valValue)
-			tblHelpers.GetDB().camDistance = tblHelpers.Clamp(tonumber(_valValue) or tblConstants.tblDefaults.profile.camDistance, tblConstants.fltCamMin, tblConstants.fltCamMax)
-			tblCore.RequestApplyModelView()
-		end,
-	})
+	if frmCamDistanceSlider.Low then frmCamDistanceSlider.Low:Hide() end
+	if frmCamDistanceSlider.High then frmCamDistanceSlider.High:Hide() end
+	tblCamDistanceControl.editBox:ClearAllPoints()
+	tblCamDistanceControl.editBox:SetPoint("LEFT", frmCamDistanceSlider, "RIGHT", 16, 0)
 
 	local frmModelGroupBox = CreateGroupBox(
 		frmContent,
@@ -739,15 +682,13 @@ function tblOptions.CreateOptionsPanel()
 		chkLock:SetChecked(tblHelpers.GetDB() and tblHelpers.GetDB().locked)
 
 		RefreshBorderDropdown()
-		frmBorderWidthSlider:SetValue(tblHelpers.GetBorderWidth())
-		if frmBorderWidthSlider._numericBoxRefresh then frmBorderWidthSlider._numericBoxRefresh() end
+		tblBorderWidthControl:SetValue(tblHelpers.GetBorderWidth())
+		tblCore.ApplyBackdrop()
 
 		UpdateBorderColorSwatch()
 
-		frmModelZoomSlider:SetValue(tblHelpers.GetModelZoom())
-		frmCamDistanceSlider:SetValue(tblHelpers.GetCamDistance())
-		if frmModelZoomSlider._numericBoxRefresh then frmModelZoomSlider._numericBoxRefresh() end
-		if frmCamDistanceSlider._numericBoxRefresh then frmCamDistanceSlider._numericBoxRefresh() end
+		tblModelZoomControl:SetValue(tblHelpers.GetModelZoom())
+		tblCamDistanceControl:SetValue(tblHelpers.GetCamDistance())
 	end
 
 	tblState.fnRefreshOptionsControls = tblOptions.RefreshAllOptionsControls
@@ -769,7 +710,9 @@ function tblOptions.CreateOptionsPanel()
 		RefreshOptionsControls()
 
 		if C_Timer and C_Timer.After then
-			C_Timer.After(0, function()
+			-- Changed: run after the Settings panel's native layout/show pass so
+			-- its input template cannot clear the Border Width display afterward.
+			C_Timer.After(0.1, function()
 				RefreshOptionsControls()
 			end)
 		end
@@ -777,9 +720,9 @@ function tblOptions.CreateOptionsPanel()
 	
 	tblState.tblOptionsControls = {
 		chkLock = chkLock,
-		frmBorderWidthSlider = frmBorderWidthSlider,
-		frmModelZoomSlider = frmModelZoomSlider,
-		frmCamDistanceSlider = frmCamDistanceSlider,
+		tblBorderWidthControl = tblBorderWidthControl,
+		tblModelZoomControl = tblModelZoomControl,
+		tblCamDistanceControl = tblCamDistanceControl,
 		RefreshBorderDropdown = RefreshBorderDropdown,
 		UpdateBorderColorSwatch = UpdateBorderColorSwatch,
 	}

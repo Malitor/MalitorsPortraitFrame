@@ -28,6 +28,7 @@ tblNamespace.State.frmMain = nil
 tblNamespace.State.frmBorder = nil
 tblNamespace.State.frmModel = nil
 tblNamespace.State.frmResizeButton = nil
+tblNamespace.State.tblFrameInteraction = nil
 
 tblNamespace.State.blnModelCameraInitialized = false
 tblNamespace.State.intModelApplyToken = 0

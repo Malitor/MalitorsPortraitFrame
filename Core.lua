@@ -4,6 +4,7 @@ local tblConstants = tblNamespace.Constants
 local tblHelpers = tblNamespace.Helpers
 local tblCore = tblNamespace.Core
 local tblState = tblNamespace.State
+local tblControls = tblNamespace.tblControls
 
 --========================================================
 -- Core Behavior
@@ -179,30 +180,12 @@ function tblCore.ApplyBackdrop()
 end
 
 function tblCore.ApplyLockState()
-	local frmMain = tblState.frmMain
-	local frmResizeButton = tblState.frmResizeButton
-	local tblDatabase = tblHelpers.GetDB()
-	local blnLocked = tblDatabase and tblDatabase.locked
-
-	if blnLocked then
-		frmMain:RegisterForDrag()
-	else
-		frmMain:RegisterForDrag("LeftButton")
+	if tblState.tblFrameInteraction then
+		tblState.tblFrameInteraction:Refresh()
 	end
 
-	if blnLocked then
-		frmMain:SetResizable(false)
-		if frmResizeButton then
-			frmResizeButton:EnableMouse(false)
-			frmResizeButton:Hide()
-		end
-	else
-		frmMain:SetResizable(true)
-		if frmResizeButton then
-			frmResizeButton:Show()
-			frmResizeButton:EnableMouse(true)
-			frmResizeButton:SetFrameLevel(tblState.frmBorder:GetFrameLevel() + 10)
-		end
+	if tblState.frmResizeButton and not (tblHelpers.GetDB() and tblHelpers.GetDB().locked) then
+		tblState.frmResizeButton:SetFrameLevel(tblState.frmBorder:GetFrameLevel() + 10)
 	end
 end
 
@@ -320,38 +303,36 @@ function tblCore.CreateResizeGrip()
 	frmResizeButton:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
 	frmResizeButton:SetFrameLevel(tblState.frmBorder:GetFrameLevel() + 10)
 
-	frmResizeButton:SetScript("OnMouseDown", function(_frmSelf, _strButton)
-		if _strButton == "LeftButton" then
-			if tblHelpers.GetDB() and tblHelpers.GetDB().locked then return end
-			tblState.frmMain:StartSizing("BOTTOMRIGHT")
-			tblState.frmMain:SetUserPlaced(true)
-		end
-	end)
-
-	frmResizeButton:SetScript("OnMouseUp", function(_frmSelf, _strButton)
-		tblState.frmMain:StopMovingOrSizing()
-		tblHelpers.GetDB().width = tblState.frmMain:GetWidth()
-		tblHelpers.GetDB().height = tblState.frmMain:GetHeight()
-		tblCore.ApplyBackdrop()
-	end)
 end
 
 function tblCore.WireFrameInteraction()
-	local frmMain = tblState.frmMain
-
-	frmMain:SetScript("OnDragStart", function(_frmSelf)
-		if tblHelpers.GetDB() and tblHelpers.GetDB().locked then return end
-		_frmSelf:StartMoving()
-	end)
-
-	frmMain:SetScript("OnDragStop", function(_frmSelf)
-		_frmSelf:StopMovingOrSizing()
-		local strPoint, _, strRelativePoint, intX, intY = _frmSelf:GetPoint()
-		tblHelpers.GetDB().point = strPoint
-		tblHelpers.GetDB().relativePoint = strRelativePoint
-		tblHelpers.GetDB().x = intX
-		tblHelpers.GetDB().y = intY
-	end)
+	-- Replaced: Portrait Frame keeps its storage, bounds, and visual policies;
+	-- the vendored Suite helper now owns only drag/resize/lock wiring.
+	tblState.tblFrameInteraction = tblControls.AttachFrameInteraction(tblState.frmMain, tblState.frmResizeButton, {
+		fnIsLocked = function()
+			local tblDatabase = tblHelpers.GetDB()
+			return tblDatabase and tblDatabase.locked
+		end,
+		fnSavePosition = function(_frmMain)
+			local strPoint, _, strRelativePoint, intX, intY = _frmMain:GetPoint()
+			local tblDatabase = tblHelpers.GetDB()
+			tblDatabase.point = strPoint
+			tblDatabase.relativePoint = strRelativePoint
+			tblDatabase.x = intX
+			tblDatabase.y = intY
+		end,
+		fnSaveSize = function(_frmMain)
+			local tblDatabase = tblHelpers.GetDB()
+			tblDatabase.width = _frmMain:GetWidth()
+			tblDatabase.height = _frmMain:GetHeight()
+		end,
+		fnApplyResizeBounds = function()
+			tblCore.UpdateResizeBounds()
+		end,
+		fnAfterResize = function()
+			tblCore.ApplyBackdrop()
+		end,
+	})
 end
 
 function tblCore.ApplySavedLayout()
