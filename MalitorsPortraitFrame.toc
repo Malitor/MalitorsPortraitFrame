@@ -1,8 +1,8 @@
 ## Interface: 120105
-## Title: Malitor's Portrait Frame (Forever)
+## Title: Malitor's Portrait Frame (Mainline)
 ## Notes: A movable 3D portrait frame.
 ## Author: Malitor Greymaulkin
-## Version: 12.0.9
+## Version: 12.0.10
 ## SavedVariables: MalitorsPortraitFrameDB
 ## OptionalDeps: LibSharedMedia-3.0
 
