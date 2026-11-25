@@ -18,21 +18,19 @@ tblNamespace.State.blnProfilesRegistered = false
 
 -- LibSharedMedia
 tblNamespace.State.objLSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+if tblNamespace.State.objLSM then
+	-- LibSharedMedia does not guarantee a tintable plain border entry.  Register
+	-- Blizzard's white 8x8 texture so portrait borders can use any chosen color.
+	tblNamespace.State.objLSM:Register("border", "Solid", "Interface\\Buttons\\WHITE8x8")
+end
 
 -- Settings category handles
 tblNamespace.State.objSettingsCategory = nil
 tblNamespace.State.intSettingsCategoryID = nil
 
--- Shared runtime state
-tblNamespace.State.frmMain = nil
-tblNamespace.State.frmBorder = nil
-tblNamespace.State.frmModel = nil
-tblNamespace.State.frmResizeButton = nil
-tblNamespace.State.tblFrameInteraction = nil
-
-tblNamespace.State.blnModelCameraInitialized = false
-tblNamespace.State.intModelApplyToken = 0
-tblNamespace.State.blnApplyModelViewQueued = false
+-- Shared runtime state.  Each saved portrait owns one runtime frame bundle.
+tblNamespace.State.tblPortraitFramesByID = {}
+tblNamespace.State.strSelectedPortraitFrameID = nil
 
 -- Debug level
 -- 0 = off
