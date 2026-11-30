@@ -123,6 +123,9 @@ end
 function tblCore.ApplyLockState(_tblRuntime)
 	if not IsRuntimeCurrent(_tblRuntime) then return end
 	if _tblRuntime.tblFrameInteraction then _tblRuntime.tblFrameInteraction:Refresh() end
+	if tblHelpers.GetDB() and tblHelpers.GetDB().locked and _tblRuntime.frmPositionNudger then
+		_tblRuntime.frmPositionNudger:Hide()
+	end
 	if not (tblHelpers.GetDB() and tblHelpers.GetDB().locked) then
 		_tblRuntime.frmResizeButton:SetFrameLevel(_tblRuntime.frmBorder:GetFrameLevel() + 10)
 	end
@@ -331,6 +334,57 @@ function tblCore.CreateRuntimeFrame(_strFrameID)
 	frmLockButton:HookScript("OnLeave", HideFrameControlsWhenSafe)
 	tblCore.SetFrameControlButtonsShown(tblRuntime, false)
 
+	assert(type(tblControls.CreatePositionNudger) == "function", "Greymaulkin Suite position controls are unavailable")
+	tblRuntime.frmPositionNudger = tblControls.CreatePositionNudger(frmMain, {
+		fnCanMove = function() return IsRuntimeCurrent(tblRuntime) and not (tblHelpers.GetDB() and tblHelpers.GetDB().locked) end,
+		fnSavePosition = function(_frmTarget)
+			local tblSavedFrame = tblHelpers.GetPortraitFrame(_strFrameID)
+			if tblSavedFrame then tblSavedFrame.point, _, tblSavedFrame.relativePoint, tblSavedFrame.x, tblSavedFrame.y = _frmTarget:GetPoint() end
+		end,
+		fnGetSizeBounds = function()
+			local tblSavedFrame = tblHelpers.GetPortraitFrame(_strFrameID)
+			local intMinSize = math.max(tblConstants.intFrameMinBase, tblHelpers.GetBorderWidth(tblSavedFrame) * 3)
+			return intMinSize, intMinSize, tblConstants.intFrameMax, tblConstants.intFrameMax
+		end,
+		fnSaveSize = function(_frmTarget)
+			local tblSavedFrame = tblHelpers.GetPortraitFrame(_strFrameID)
+			if tblSavedFrame then tblSavedFrame.width, tblSavedFrame.height = _frmTarget:GetWidth(), _frmTarget:GetHeight() end
+		end,
+		fnAfterResize = function() tblCore.ApplyBackdrop(tblRuntime) end,
+	})
+	-- Keep the selection indicator inside the portrait, independently of the
+	-- user-selected border art. Anchors make it follow moves and resizing.
+	local frmSelection = CreateFrame("Frame", nil, frmMain)
+	frmSelection:SetAllPoints(frmMain)
+	frmSelection:SetFrameLevel(frmBorder:GetFrameLevel() + 1)
+	frmSelection:EnableMouse(false)
+	local function CreateSelectionEdge(_strFirst, _strSecond, _intX1, _intY1, _intX2, _intY2, _blnHorizontal)
+		local objEdge = frmSelection:CreateTexture(nil, "OVERLAY")
+		objEdge:SetColorTexture(1, 0.82, 0.2, 1)
+		objEdge:SetPoint(_strFirst, frmSelection, _strFirst, _intX1, _intY1)
+		objEdge:SetPoint(_strSecond, frmSelection, _strSecond, _intX2, _intY2)
+		if _blnHorizontal then objEdge:SetHeight(1) else objEdge:SetWidth(1) end
+	end
+	CreateSelectionEdge("TOPLEFT", "TOPRIGHT", 1, -1, -1, -1, true)
+	CreateSelectionEdge("BOTTOMLEFT", "BOTTOMRIGHT", 1, 1, -1, 1, true)
+	CreateSelectionEdge("TOPLEFT", "BOTTOMLEFT", 1, -1, 1, 1, false)
+	CreateSelectionEdge("TOPRIGHT", "BOTTOMRIGHT", -1, -1, -1, 1, false)
+	frmSelection:Hide()
+	tblRuntime.frmPositionNudger:HookScript("OnShow", function() frmSelection:Show() end)
+	tblRuntime.frmPositionNudger:HookScript("OnHide", function() frmSelection:Hide() end)
+	frmMain:HookScript("OnMouseDown", function(_, _strButton)
+		if _strButton == "LeftButton" then tblRuntime.blnPositionSelectionDragged = false end
+	end)
+	frmMain:HookScript("OnDragStart", function() tblRuntime.blnPositionSelectionDragged = true end)
+	frmMain:HookScript("OnMouseUp", function(_, _strButton)
+		if _strButton ~= "LeftButton" or tblRuntime.blnPositionSelectionDragged or (tblHelpers.GetDB() and tblHelpers.GetDB().locked) then return end
+		local blnShow = not tblRuntime.frmPositionNudger:IsShown()
+		for _, tblOther in pairs(tblState.tblPortraitFramesByID) do
+			if tblOther.frmPositionNudger then tblOther.frmPositionNudger:Hide() end
+		end
+		if blnShow then tblRuntime.frmPositionNudger:Show() end
+	end)
+
 	tblRuntime.tblFrameInteraction = tblControls.AttachFrameInteraction(frmMain, frmResizeButton, {
 		fnIsLocked = function() return tblHelpers.GetDB() and tblHelpers.GetDB().locked end,
 		fnSavePosition = function(_frmMain)
@@ -359,6 +413,7 @@ end
 function tblCore.DestroyRuntimeFrame(_strFrameID)
 	local tblRuntime = tblState.tblPortraitFramesByID[_strFrameID]
 	if not tblRuntime then return end
+	if tblRuntime.frmPositionNudger then tblRuntime.frmPositionNudger:Hide() end
 	tblState.tblPortraitFramesByID[_strFrameID] = nil
 	tblRuntime.frmMain:Hide()
 end

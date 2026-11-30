@@ -2,7 +2,7 @@
 ## Title: Malitor's Portrait Frame (Mainline)
 ## Notes: A movable 3D portrait frame.
 ## Author: Malitor Greymaulkin
-## Version: 12.0.13
+## Version: 12.0.16
 ## SavedVariables: MalitorsPortraitFrameDB
 ## RequiredDeps: GreymaulkinSuite
 ## OptionalDeps: LibSharedMedia-3.0
